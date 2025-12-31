@@ -2094,7 +2094,7 @@ local function CheckShifting()
 
 	local hipHeight = humanoid.HipHeight
 
-	if hipHeight < -1.5 then
+	if hipHeight < -1.2 then
 		Shifting = true
 	elseif hipHeight > -0.5 then
 		Shifting = false

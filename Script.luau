@@ -6,6 +6,8 @@ local Workspace = game:GetService("Workspace")
 local PhysicsService = game:GetService("PhysicsService")
 local Mouse = Players.LocalPlayer:GetMouse()
 
+local Deleted = false
+
 local gradient = nil
 local player = Players.LocalPlayer
 
@@ -35,20 +37,30 @@ local Layorder_v = 0
 local tweenInfo = TweenInfo.new(1,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut)
 
 local NoClip = false
+local Grabing = false
+local Throwing = false
 
 local WalkSpeedNIL = false
 local JumpPowerNIL = false
+local FovNIL = false
+local ThrowNIL = false
 
 game:GetService("Workspace"):WaitForChild(player.Name):WaitForChild("Humanoid").UseJumpPower = true
 local WalkSpeedDefault = game:GetService("Workspace"):WaitForChild(player.Name):WaitForChild("Humanoid").WalkSpeed or 16
 local JumpPowerDefault = game:GetService("Workspace"):WaitForChild(player.Name):WaitForChild("Humanoid").JumpPower or 7.68
+local FOVDefault = game:GetService("Workspace").CurrentCamera.FieldOfView
+local ThrowDefault = 50
 
 local WalkSpeed = 0
 local JumpPower = 0
+local FOV = 0
+local Throw = 0
 
 local c = 0
 local LastJumpPowerSlider = 0
 local LastWalkSpeedSlider = 0
+local LastFovSlider = 0
+local LastThrowSlider = 0
 
 local Fly = false
 local Shifting = false
@@ -169,8 +181,17 @@ local TemplatesTabel = {
 
 local SlidersMax =  {
 	["WalkSpeed"] = {
-		Max = 1000,
-	}
+		Max = 500,
+	},
+	["JumpHight"] = {
+		Max = 250,
+	},
+	["FOV"] = {
+		Max = 120,
+	},
+	["Throw"] = {
+		Max = 10000,
+	},
 }
 
 local TweenInfo_Slider = TweenInfo.new(0.5,Enum.EasingStyle.Exponential)
@@ -192,19 +213,86 @@ local function SpawnDrop(NameOfThing, Position, Rotation)
 	DeleteDrop(NameOfThing)
 end
 
-local function DoMovementFaster()
-	local Character = game.Players.LocalPlayer.Character
-	local Humanoid = Character:FindFirstChild("Humanoid")
+local function DoThorwEvents(Object)
+	local GrabingObject = Object
+	local OwnerObject = GrabingObject.Parent
+	local SetNetworkOwner = game:GetService("ReplicatedStorage"):FindFirstChild("GrabEvents"):FindFirstChild("SetNetworkOwner")
 
-	if WalkSpeedNIL == true and Shifting then
-		Humanoid.WalkSpeed = WalkSpeed
-	elseif WalkSpeedNIL == false or not Shifting then
-		Humanoid.WalkSpeed = WalkSpeedDefault
+	
+	if Throwing then
+		print("Throw - " .. tostring(GrabingObject))
+		if ThrowNIL then
+			local model = Object
+			local main = model.PrimaryPart
+			if not main then return end
+
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") then
+					part.Anchored = false
+				end
+			end
+			
+			SetNetworkOwner:FireServer(player)
+			
+			main.AssemblyLinearVelocity = Vector3.zero
+			main.AssemblyAngularVelocity = Vector3.zero
+
+			local throwPower = Throw -- your force value
+			local direction = workspace.CurrentCamera.CFrame.LookVector
+
+			main:ApplyImpulse(direction * throwPower * main.AssemblyMass)
+		end
+	else
+		print("Droped - " .. tostring(GrabingObject))
 	end
-	if JumpHightNIL == true and Shifting then
-		Humanoid.JumpPower = JumpPower
-	elseif JumpHightNIL == false or not Shifting then
-		Humanoid.JumpPower = JumpPowerDefault
+	print("Owner - ".. tostring(OwnerObject))
+end
+
+local function DoMovementFaster()
+		local Character = game.Players.LocalPlayer.Character
+		local Humanoid = Character:FindFirstChild("Humanoid")
+		local Camera = game.Workspace.CurrentCamera
+
+		if WalkSpeedNIL == true and Shifting then
+			Humanoid.WalkSpeed = WalkSpeed
+		elseif WalkSpeedNIL == false or not Shifting then
+			Humanoid.WalkSpeed = WalkSpeedDefault
+		end
+		if JumpHightNIL == true and Shifting then
+			Humanoid.JumpPower = JumpPower
+		elseif JumpHightNIL == false or not Shifting then
+			Humanoid.JumpPower = JumpPowerDefault
+		end
+		if FovNIL == true then
+			Camera.FieldOfView = FOV
+		elseif FovNIL == false then
+			Camera.FieldOfView = FOVDefault
+		end
+		if ThrowNIL == true then
+			local GrabPart = workspace:FindFirstChild("GrabParts")
+			
+			if GrabPart then
+				local GrabPart = GrabPart:FindFirstChild("GrabPart")
+				if not GrabPart then warn("GrabPart was not found") return end
+				local BeamAttach = GrabPart:FindFirstChild("WeldConstraint")
+				if not BeamAttach then warn("BeamAttach was not found") return end
+				
+				local ObjectModel = BeamAttach.Part1.Parent
+				if not ObjectModel then warn("BeamAttach was not found") return end
+				
+				Grabing = true
+				
+				while Grabing do
+						local update = workspace:FindFirstChild("GrabParts")
+						
+						if not update then
+							DoThorwEvents(ObjectModel)
+							Grabing = false
+						end
+						
+						wait()
+				end
+			end
 	end
 end
 
@@ -318,7 +406,7 @@ local function resetVelocities(part)
 	end
 end
 local function DoAntiFling()
-	print("DoAntiFling function called")
+	--print("DoAntiFling function called")
 
 	if AntiFling then
 		if AntiFlingConnection then
@@ -414,9 +502,9 @@ local function DoAntiLag()
 				if not Model then return end
 				if Model:IsA("Model") and Model.Name == "GrabParts" then
 					if not Model then return end
-					if Model:FindFirstChild("BeamPart") then
+					if Model:FindFirstChild("GrabParts"):FindFirstChild("BeamPart") then
 						if not Model then return end
-						if not Model:FindFirstChild("BeamPart") then return end
+						if Model:FindFirstChild("GrabParts"):FindFirstChild("BeamPart") then return end
 						Model:FindFirstChild("BeamPart"):Destroy()
 					end
 				end
@@ -474,6 +562,23 @@ local function DoAntiExplosive()
 	end
 end
 
+local function ToggleAll(Button,Text,Toggle,Val)
+	local BaseVal = Val
+	if Toggle then
+		BaseVal = not BaseVal
+	end
+	print(BaseVal)
+	if BaseVal then
+		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
+		Text.Text = "ON"
+	elseif not BaseVal then
+		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
+		Text.Text = "OFF"
+	end
+	
+	return BaseVal
+end
+
 local function onTouched(part)
 	if not part:IsA("BasePart") then return end
 	if not part.Anchored then return end
@@ -487,164 +592,6 @@ local function onTouched(part)
 	part.CanCollide = not NoClip
 end
 
-local function ToggleAntiKick(Button,Text,Toggle)
-	if Toggle then
-		AntiKick = not AntiKick
-	end
-	if AntiKick then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not AntiKick then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleAntiLag(Button,Text,Toggle)
-	if Toggle then
-		AntiLag = not AntiLag
-	end
-	if AntiLag then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not AntiLag then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleAntiVoid(Button,Text,Toggle)
-	if Toggle then
-		AntiVoid = not AntiVoid
-	end
-	if AntiVoid then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not AntiVoid then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleAntiFling(Button,Text,Toggle)
-	if Toggle then
-		AntiFling = not AntiFling
-	end
-	if AntiFling then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not AntiFling then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-	DoAntiFling()
-end
-
-local function ToggleAntiExplosive(Button,Text,Toggle)
-	if Toggle then
-		AntiExplode = not AntiExplode
-	end
-	if AntiExplode then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not AntiExplode then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleAntiFire(Button,Text,Toggle)
-	if Toggle then
-		AntiFire = not AntiFire
-	end
-	if AntiFire then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not AntiFire then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleAntiGrab(Button,Text,Toggle)
-	if Toggle then
-		AntiGrab = not AntiGrab
-	end
-	if AntiGrab then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not AntiGrab then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleNoClip(Button,Text,Toggle)
-	if Toggle then
-		NoClip = not NoClip
-	end
-
-	if NoClip then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not NoClip then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleWalkSpeed(Button,Text,Toggle)
-	if Toggle then
-		WalkSpeedNIL = not WalkSpeedNIL
-	end
-	if WalkSpeedNIL then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not WalkSpeedNIL then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleJumpHight(Button,Text,Toggle)
-	if Toggle then
-		JumpHightNIL = not JumpHightNIL
-	end
-	if JumpHightNIL then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not JumpHightNIL then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleInfintyJumping(Button,Text,Toggle)
-	if Toggle then
-		InfinityJumping = not InfinityJumping
-	end
-	if InfinityJumping then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not InfinityJumping then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
-local function ToggleTorment(Button,Text,Toggle)
-	if Toggle then
-		TDo = not TDo
-	end
-	if TDo then
-		Button.BackgroundColor3 = Color3.fromRGB(67, 255, 64)
-		Text.Text = "ON"
-	elseif not TDo then
-		Button.BackgroundColor3 = Color3.fromRGB(255, 96, 96)
-		Text.Text = "OFF"
-	end
-end
-
 local function SetValueSlider(Slider,OutPutValue,Fill,OutputText,Name)
 	local output = 0
 
@@ -652,6 +599,10 @@ local function SetValueSlider(Slider,OutPutValue,Fill,OutputText,Name)
 		output = LastWalkSpeedSlider
 	elseif Name == "JumpHight" then
 		output = LastJumpPowerSlider
+	elseif Name == "FOV" then
+		output = LastFovSlider
+	elseif Name == "Throw" then	
+		output = LastThrowSlider
 	end
 
 	local outputClamped = StartingValue + (output * (MaxValue - StartingValue))
@@ -659,7 +610,8 @@ local function SetValueSlider(Slider,OutPutValue,Fill,OutputText,Name)
 	Fill.Size = UDim2.fromScale(output,1)
 
 	OutPutValue.Value = outputClamped
-	OutputText.Text = tostring(math.round(Fill.Size.X.Scale * 100))
+	
+	OutputText.Text = tostring(math.round(Fill.Size.X.Scale * SlidersMax[Name].Max))
 end
 
 local function UpdateSlider(Slider,OutPutValue,Fill,OutputText,Name)
@@ -675,37 +627,86 @@ local function UpdateSlider(Slider,OutPutValue,Fill,OutputText,Name)
 		LastWalkSpeedSlider = output
 	elseif Name == "JumpHight" then
 		LastJumpPowerSlider = output
+	elseif Name == "FOV" then
+		LastFovSlider = output
+	elseif Name == "Throw" then
+		LastThrowSlider = output
 	end
 
 	OutPutValue.Value = outputClamped
-	OutputText.Text = tostring(math.round(Fill.Size.X.Scale*100))
+	OutputText.Text = tostring(math.round(Fill.Size.X.Scale * SlidersMax[Name].Max))
 end
 
 local function SetButtons(Button,Textlabel,Toggle)
 	if Button.Name == "NoClip" then
-		ToggleNoClip(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle,NoClip)
+		NoClip = Val
+		
 	elseif Button.Name == "WalkSpeedChange" then
-		ToggleWalkSpeed(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle,WalkSpeedNIL)
+		WalkSpeedNIL = Val
+		
 	elseif Button.Name == "JumpHightChange" then
-		ToggleJumpHight(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, JumpHightNIL)
+		JumpHightNIL = Val
+		
 	elseif Button.Name == "InfintyJumpingChange" then
-		ToggleInfintyJumping(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, InfinityJumping)
+		InfinityJumping = Val
+		
 	elseif Button.Name == "AntiGrabChange" then
-		ToggleAntiGrab(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, AntiGrab)
+		AntiGrab = Val
+		
 	elseif Button.Name == "AntiExplodeChange" then
-		ToggleAntiExplosive(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, AntiExplode)
+		AntiExplode = Val
+		
 	elseif Button.Name == "AntiFireChange" then
-		ToggleAntiFire(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, AntiFire)
+		AntiFire = Val
+		
 	elseif Button.Name == "AntiFlingChange" then
-		ToggleAntiFling(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, AntiFling)
+		AntiFling = Val
+		
 	elseif Button.Name == "AntiVoidChange" then
-		ToggleAntiVoid(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, AntiVoid)
+		AntiVoid = Val
+		
 	elseif Button.Name == "AntiLagChange" then
-		ToggleAntiLag(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, AntiLag)
+		AntiLag = Val
+		
 	elseif Button.Name == "AntiKickChange" then
-		ToggleAntiKick(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, AntiKick)
+		AntiKick = Val
 	elseif Button.Name == "Torment" then
-		ToggleTorment(Button,Textlabel,Toggle)
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle,TDo)
+		TDo = Val
+		
+	elseif Button.Name == "FOV_Enabled" then
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, FovNIL)
+		FovNIL = Val
+		
+	elseif Button.Name == "ThrowChange" then
+		
+		local Val = ToggleAll(Button,Textlabel,Toggle, ThrowNIL)
+		ThrowNIL = Val
+		
 	end
 end
 
@@ -905,7 +906,7 @@ local function CreateListToHoldThings(Parent)
 	Holder.Position = UDim2.new(0.5,0,0.5,0)
 	Holder.BackgroundColor3 = Color3.fromRGB(9, 9, 9)
 	Holder.BackgroundTransparency = 1
-	Holder.Visible = true
+	Holder.Visible = false
 	Holder.Parent = ScrollFrameMain
 	Holder.Name = "Holder"
 
@@ -1116,15 +1117,21 @@ local function CreateButton(Type,Text,Parent,Name)
 		end)
 
 		UserInputService.InputChanged:Connect(function()
+			local Math = math.round(Frame_BackGround.Size.X.Scale * SlidersMax[Name].Max)
+		
 			if Name == "WalkSpeed" then
-				WalkSpeed = math.round(Frame_BackGround.Size.X.Scale*100)
+				WalkSpeed = Math
 			elseif Name == "JumpHight" then
-				JumpPower = math.round(Frame_BackGround.Size.X.Scale*100)
+				JumpPower = Math
+			elseif Name == "FOV" then
+				FOV = Math
+			elseif Name == "Throw" then
+				Throw = Math
 			end
 		end)
 
 		Frame_BackGround:GetPropertyChangedSignal("Size"):Connect(function()
-			Textlabel.Text = tostring(math.round(Frame_BackGround.Size.X.Scale*100))
+			Textlabel.Text = tostring(math.round(Frame_BackGround.Size.X.Scale * SlidersMax[Name].Max))
 			if OutputValue.Value <= 0.40 then
 				Frame_BackGround:FindFirstChild("UIStroke").Thickness = 0
 				Frame_BackGround.BackgroundTransparency = 1
@@ -1382,7 +1389,12 @@ local function SetCatagory(Name,Parent,Scrolling)
 		CreateButton("SliderButton","JumpHight:", Parent,"JumpHight")
 		CreateButton("ToggleButton","Jump:", Parent,"JumpHightChange")
 		CreateButton("ToggleButton","InfintyJump:", Parent,"InfintyJumpingChange")
-
+		
+		CreateButton("Space","SpaceBetwin", Parent,"Space")
+		
+		CreateButton("SliderButton","FOV:", Parent,"FOV")
+		CreateButton("ToggleButton","FOV Enabled:", Parent,"FOV_Enabled")
+		
 		CreateButton("Space","SpaceBetwin", Parent,"Space")
 
 		CreateButton("Text","💪 Powers 💪", Parent,"Title")
@@ -1404,6 +1416,13 @@ local function SetCatagory(Name,Parent,Scrolling)
 		CreateButton("Text","if grabed Torment way", Parent,"Title")
 		CreateButton("ListButton","TormentType:",Parent,"TormentType")
 		CreateButton("ToggleButton","DoTorment:", Parent,"Torment")
+		
+	elseif Name == "GrabButton" then
+		CreateButton("Text","✊ Grab ✊", Parent,"Title")
+		CreateButton("SliderButton","Throw Distance:", Parent,"Throw")
+		CreateButton("ToggleButton","Throw Distance:", Parent,"ThrowChange")
+	else
+		print(Name)
 	end
 end
 
@@ -1478,6 +1497,12 @@ local function CreateGUI()
 	Template_E.TextScaled = true
 
 	ExitT = Template_E
+	
+	ExitT.MouseButton1Click:Connect(function()
+		ListToButtons.Visible = true
+		ListToButtons.Parent.Parent.Parent.Visible = false
+		ExitT.Visible = false
+	end)
 
 	local UIStroke_Template = Instance.new("UIStroke")
 	UIStroke_Template.Parent = Template_E
@@ -1986,10 +2011,10 @@ local function unlockMouse()
 	UserInputService.MouseIconEnabled = true
 end
 
-local function toggleMouse()
-	if mouseLocked then
+local function toggleMouse(T)
+	if mouseLocked and not T then
 		unlockMouse()
-	else
+	elseif not mouseLocked or T then
 		lockMouse()
 	end
 end
@@ -2008,7 +2033,7 @@ local function StartPercentage()
 		PlayerGUI:FindFirstChild("StarterScreen"):FindFirstChild("Frame"):FindFirstChild("Percent").Text = I.."%"
 	end
 	PlayerGUI:FindFirstChild("StarterScreen"):FindFirstChild("Frame"):FindFirstChild("Percent").Text = "100%"
-	task.wait(1)
+	wait(1)
 	local tween_Text_Countiue = TweenService:Create(PlayerGUI:FindFirstChild("StarterScreen"):FindFirstChild("Frame"):FindFirstChild("Title"), tweenInfo, {Position = UDim2.new(-0.401, 0,0.5, 0)})
 	local tween_Done = TweenService:Create(driver, tweenInfo, {Value = 0})
 	local tween_percent_text = TweenService:Create(PlayerGUI:FindFirstChild("StarterScreen"):FindFirstChild("Frame"):FindFirstChild("Percent"),tweenInfo,{TextTransparency = 1})
@@ -2018,7 +2043,7 @@ local function StartPercentage()
 	tween_Done:Play()
 	tween_percent_text:Play()
 	tween_precent_text_UI_Stroke_2:Play()
-	task.wait(1.25)
+	wait(1.25)
 	SetSettings("End")
 	unlockMouse()
 	CreateGUI()
@@ -2029,7 +2054,7 @@ local function StartScript()
 	CreateZeroPoint()
 	CreateLoadingScreen()
 
-	task.wait(0)
+	wait(0)
 	SetSettings("Start")
 
 	local tween = TweenService:Create(driver, tweenInfo, {Value = 1})
@@ -2076,6 +2101,7 @@ local function CheckShifting()
 	else
 		print("HipHeight in transition range:", hipHeight)
 	end
+	print(Shifting)
 end
 
 game:GetService("Workspace"):WaitForChild(player.Name):WaitForChild("HumanoidRootPart").Touched:Connect(onTouched)
@@ -2114,8 +2140,8 @@ end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
 
-	if input.KeyCode == toggleKey then
-		toggleMouse()
+	if input.KeyCode == toggleKey and not Deleted then
+		toggleMouse(false)
 		if PlayerGUI:FindFirstChild("MainGUI") then
 			PlayerGUI.MainGUI.Enabled = not PlayerGUI.MainGUI.Enabled
 		end
@@ -2151,12 +2177,22 @@ RunService.RenderStepped:Connect(function()
 	DoKillTorment()
 end)
 
-StartScript()
+task.spawn(
+	StartScript
+)
 
-task.wait(1)
-
-ExitT.MouseButton1Click:Connect(function()
-	print(ListToButtons)
-	ListToButtons.Parent.Parent.Parent.Visible = false
-	ExitT.Visible = false
+UserInputService.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then 
+		Throwing = true
+		wait(0.01)
+		Throwing = false
+	end
+	if input.KeyCode == Enum.KeyCode.F2 then
+		
+		Deleted = true
+		if PlayerGUI:FindFirstChild("MainGUI") then
+			toggleMouse(true)
+			PlayerGUI.MainGUI.Enabled = false
+		end
+	end
 end)
